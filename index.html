@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hello World Puzzle</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2.5rem;
+      background: #0d0d1a;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      color: #e0e0ff;
+      padding: 2rem;
+    }
+
+    h1 {
+      font-size: 1rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: #6677aa;
+    }
+
+    /* ── Slot row ── */
+    .slots-area {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .word-gap { width: 22px; }
+
+    .slot {
+      width: 58px;
+      height: 66px;
+      border: 2px dashed #2b2b4a;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+    }
+
+    .slot.drag-over {
+      border-color: #5566ee;
+      background: #16163a;
+      box-shadow: 0 0 14px #5566ee44;
+    }
+
+    .slot.correct {
+      border: 2px solid transparent;
+      background: transparent;
+    }
+
+    /* ── Pool ── */
+    .pool-area {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      min-height: 84px;
+      min-width: 340px;
+      padding: 12px 16px;
+      border: 2px dashed #1e1e36;
+      border-radius: 14px;
+      background: #09090f;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .pool-area.drag-over {
+      border-color: #5566ee;
+      background: #0e0e20;
+    }
+
+    /* ── Tiles ── */
+    .tile {
+      width: 58px;
+      height: 66px;
+      background: linear-gradient(150deg, #252550, #1a1a3a);
+      border: 2px solid #3d4499;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.75rem;
+      font-weight: 700;
+      color: #b0baf0;
+      cursor: grab;
+      user-select: none;
+      transition: transform 0.12s, box-shadow 0.12s, opacity 0.12s;
+      box-shadow: 0 3px 10px #00000060;
+    }
+
+    .tile:hover:not(.locked) {
+      transform: translateY(-3px) scale(1.04);
+      box-shadow: 0 8px 20px #00000080;
+      border-color: #6677cc;
+      color: #d0d8ff;
+    }
+
+    .tile.dragging { opacity: 0.3; }
+
+    .tile.locked {
+      cursor: default;
+      background: linear-gradient(150deg, #0b3320, #082818);
+      border-color: #35aa65;
+      color: #72e89e;
+      box-shadow: 0 0 10px #35aa6530;
+    }
+
+    /* ── Congrats ── */
+    #congrats {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.4rem;
+      text-align: center;
+    }
+
+    #congrats.show {
+      display: flex;
+      animation: pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+    }
+
+    #congrats-title {
+      font-size: 2rem;
+      font-weight: 800;
+      background: linear-gradient(90deg, #ffd700, #ffaa00, #ff7755);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+
+    #congrats-sub {
+      font-size: 0.9rem;
+      color: #6677aa;
+      letter-spacing: 0.05em;
+    }
+
+    @keyframes pop {
+      from { transform: scale(0.3); opacity: 0; }
+      to   { transform: scale(1);   opacity: 1; }
+    }
+
+    #reset-btn {
+      display: none;
+      padding: 0.55rem 1.8rem;
+      background: transparent;
+      border: 2px solid #3d4499;
+      border-radius: 8px;
+      color: #7788bb;
+      font-size: 0.9rem;
+      letter-spacing: 0.06em;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+
+    #reset-btn:hover {
+      background: #14143a;
+      color: #b0baf0;
+      border-color: #5566cc;
+    }
+
+    #reset-btn.show { display: inline-block; }
+  </style>
+</head>
+<body>
+
+<h1>Arrange the letters</h1>
+<div class="slots-area" id="slots-area"></div>
+<div class="pool-area"  id="pool-area"></div>
+<div id="congrats">
+  <div id="congrats-title">Hello, World!</div>
+  <div id="congrats-sub">Puzzle complete</div>
+</div>
+<button id="reset-btn" onclick="resetPuzzle()">Play Again</button>
+
+<script>
+  // ── Config ──────────────────────────────────────────────
+  const PHRASE   = "hello world";
+  const LETTERS  = PHRASE.replace(' ', '').split('');   // 10 letters
+  const N        = LETTERS.length;
+  const SPACE_BEFORE = 5;  // gap inserted before slot index 5 ('w')
+
+  // Ascending pentatonic-ish scale for per-slot tones
+  const SLOT_TONES = [523.25, 587.33, 659.25, 739.99, 830.61,
+                      880.00, 987.77, 1046.5, 1174.7, 1318.5];
+
+  // ── Audio ────────────────────────────────────────────────
+  let audioCtx = null;
+
+  function ctx() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    return audioCtx;
+  }
+
+  function playTone(freq, dur = 0.38, vol = 0.22) {
+    const c = ctx();
+    const osc  = c.createOscillator();
+    const gain = c.createGain();
+    osc.connect(gain);
+    gain.connect(c.destination);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, c.currentTime);
+    gain.gain.setValueAtTime(0, c.currentTime);
+    gain.gain.linearRampToValueAtTime(vol, c.currentTime + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
+    osc.start(c.currentTime);
+    osc.stop(c.currentTime + dur);
+  }
+
+  function playCelebration() {
+    // Bright C-major arpeggio + sparkle
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
+      setTimeout(() => playTone(f, 0.55, 0.2), i * 110);
+    });
+    setTimeout(() => playTone(2093, 0.8, 0.12), 580);
+  }
+
+  // ── State ────────────────────────────────────────────────
+  let tiles        = [];   // [{id, letter}]  — id === index
+  let slotContents = [];   // slotContents[i] = tileId | null
+  let tileIn       = {};   // tileId -> 'pool' | 'slot'
+  let tileSlot     = {};   // tileId -> slotIndex (only valid when tileIn==='slot')
+  let locked       = new Set();   // slot indices that are correctly filled
+  let poolOrder    = [];   // ordered tile ids currently in the pool
+  let dragId       = null;
+
+  // ── Init ─────────────────────────────────────────────────
+  function shuffle(arr) {
+    const a = [...arr];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function resetPuzzle() {
+    tiles        = LETTERS.map((l, i) => ({ id: i, letter: l }));
+    slotContents = new Array(N).fill(null);
+    tileIn       = {};
+    tileSlot     = {};
+    locked       = new Set();
+    dragId       = null;
+    poolOrder    = shuffle(tiles.map(t => t.id));
+    tiles.forEach(t => { tileIn[t.id] = 'pool'; });
+
+    document.getElementById('congrats').classList.remove('show');
+    document.getElementById('reset-btn').classList.remove('show');
+    render();
+  }
+
+  // ── Render ───────────────────────────────────────────────
+  function render() {
+    renderSlots();
+    renderPool();
+  }
+
+  function renderSlots() {
+    const area = document.getElementById('slots-area');
+    area.innerHTML = '';
+
+    for (let i = 0; i < N; i++) {
+      // Word gap before slot 5
+      if (i === SPACE_BEFORE) {
+        const gap = document.createElement('div');
+        gap.className = 'word-gap';
+        area.appendChild(gap);
+      }
+
+      const slot = document.createElement('div');
+      slot.className = 'slot' + (locked.has(i) ? ' correct' : '');
+      slot.dataset.index = i;
+
+      const tid = slotContents[i];
+      if (tid !== null) {
+        slot.appendChild(buildTile(tid, locked.has(i)));
+      }
+
+      if (!locked.has(i)) {
+        slot.addEventListener('dragover', e => {
+          e.preventDefault();
+          slot.classList.add('drag-over');
+        });
+        slot.addEventListener('dragleave', () => slot.classList.remove('drag-over'));
+        slot.addEventListener('drop', e => {
+          e.preventDefault();
+          slot.classList.remove('drag-over');
+          onDropSlot(i);
+        });
+      }
+
+      area.appendChild(slot);
+    }
+  }
+
+  function renderPool() {
+    const area = document.getElementById('pool-area');
+    area.innerHTML = '';
+
+    poolOrder
+      .filter(id => tileIn[id] === 'pool')
+      .forEach(id => area.appendChild(buildTile(id, false)));
+
+    area.addEventListener('dragover', e => {
+      e.preventDefault();
+      area.classList.add('drag-over');
+    });
+    area.addEventListener('dragleave', () => area.classList.remove('drag-over'));
+    area.addEventListener('drop', e => {
+      e.preventDefault();
+      area.classList.remove('drag-over');
+      onDropPool();
+    });
+  }
+
+  function buildTile(id, isLocked) {
+    const el = document.createElement('div');
+    el.className = 'tile' + (isLocked ? ' locked' : '');
+    el.dataset.tileId = id;
+    el.textContent = tiles[id].letter.toUpperCase();
+
+    if (!isLocked) {
+      el.draggable = true;
+      el.addEventListener('dragstart', e => {
+        dragId = id;
+        e.dataTransfer.effectAllowed = 'move';
+        setTimeout(() => el.classList.add('dragging'), 0);
+      });
+      el.addEventListener('dragend', () => {
+        // Fallback cleanup in case drop didn't fire (e.g. dropped outside)
+        if (dragId !== null) {
+          dragId = null;
+          document.querySelectorAll('.tile.dragging')
+                  .forEach(t => t.classList.remove('dragging'));
+        }
+      });
+    }
+    return el;
+  }
+
+  // ── Drop handlers ────────────────────────────────────────
+  function onDropSlot(slotIndex) {
+    const id = dragId;
+    dragId = null;
+    if (id === null || locked.has(slotIndex)) return;
+
+    // Evict any current occupant to pool
+    const occupant = slotContents[slotIndex];
+    if (occupant !== null && occupant !== id) {
+      slotContents[slotIndex] = null;
+      tileIn[occupant]   = 'pool';
+      delete tileSlot[occupant];
+      if (!poolOrder.includes(occupant)) poolOrder.push(occupant);
+    }
+
+    // Vacate tile's old location
+    if (tileIn[id] === 'slot') {
+      slotContents[tileSlot[id]] = null;
+    }
+
+    // Place tile
+    slotContents[slotIndex] = id;
+    tileIn[id]   = 'slot';
+    tileSlot[id] = slotIndex;
+    poolOrder    = poolOrder.filter(x => x !== id);
+
+    // Check correctness
+    if (tiles[id].letter === LETTERS[slotIndex]) {
+      locked.add(slotIndex);
+      playTone(SLOT_TONES[slotIndex]);
+
+      if (locked.size === N) {
+        setTimeout(() => {
+          playCelebration();
+          document.getElementById('congrats').classList.add('show');
+          document.getElementById('reset-btn').classList.add('show');
+        }, 350);
+      }
+    }
+
+    render();
+  }
+
+  function onDropPool() {
+    const id = dragId;
+    dragId = null;
+    if (id === null) return;
+
+    // Only move if it's currently in an unlocked slot
+    if (tileIn[id] === 'slot' && !locked.has(tileSlot[id])) {
+      slotContents[tileSlot[id]] = null;
+      tileIn[id] = 'pool';
+      delete tileSlot[id];
+      if (!poolOrder.includes(id)) poolOrder.push(id);
+      render();
+    }
+  }
+
+  // ── Start ────────────────────────────────────────────────
+  resetPuzzle();
+</script>
+</body>
+</html>
