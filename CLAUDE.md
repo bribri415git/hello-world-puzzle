@@ -69,4 +69,4 @@ The site is linked via the Netlify CLI's local state. If that state is lost, re-
 - `SLOT_TONES` has exactly 10 entries; if the phrase length changes, add/remove tones accordingly
 - Styles are in a single `<style>` block in `<head>` — no external CSS
 - The app has no state persistence; refreshing resets and reshuffles the puzzle
-- The `.netlify/` directory in the project root stores the site link (site ID + team) used by the CLI. It is auto-created on first deploy. If it is missing or deleted, run `netlify link` to reconnect to the existing site before redeploying — otherwise `netlify deploy --prod` will create a second site
+- The `.netlify/` directory in the project root stores the site link (site ID + team) used by the CLI. It is auto-created on first deploy. It is intentionally listed in `.gitignore` and not committed. If it is missing (e.g. after a fresh clone), run `netlify link` to reconnect to the existing site before redeploying — otherwise `netlify deploy --prod` will create a second site
